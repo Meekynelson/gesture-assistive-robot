@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import type { LogEntry } from '../types/telemetry';
 
 interface ActivityLogProps {
@@ -5,7 +6,7 @@ interface ActivityLogProps {
   entries: LogEntry[];
 }
 
-export function ActivityLog({ connected, entries }: ActivityLogProps) {
+export const ActivityLog = memo(function ActivityLog({ connected, entries }: ActivityLogProps) {
   const eventCount = String(entries.length).padStart(2, '0');
 
   return (
@@ -37,4 +38,4 @@ export function ActivityLog({ connected, entries }: ActivityLogProps) {
       </div>
     </section>
   );
-}
+});

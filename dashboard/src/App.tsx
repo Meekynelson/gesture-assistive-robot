@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { ConnectionBar } from './components/ConnectionBar';
 import { HandMovementGraph } from './components/HandMovementGraph';
 import { CurrentAction } from './components/CurrentAction';
@@ -6,66 +6,53 @@ import { HandTilt } from './components/HandTilt';
 import { ControlModePanel } from './components/ControlModePanel';
 import { ObstacleDistance } from './components/ObstacleDistance';
 import { ActivityLog } from './components/ActivityLog';
-import type { ControlMode, GraphPoint, LogEntry, RobotAction } from './types/telemetry';
+import { SessionClock } from './components/SessionClock';
+import { useMockTelemetry } from './hooks/useMockTelemetry';
+import type { ControlMode } from './types/telemetry';
 import './App.css';
 
-const MOCK_GRAPH_DATA: GraphPoint[] = [
-  { t: '-10s', x: 0.12, y: -0.1, z: 0.98 },
-  { t: '-8s', x: 0.15, y: -0.08, z: 1.01 },
-  { t: '-6s', x: 0.52, y: -0.22, z: 0.95 },
-  { t: '-4s', x: 0.25, y: -0.25, z: 1.05 },
-  { t: '-2s', x: 0.22, y: -0.18, z: 0.99 },
-  { t: 'NOW', x: 0.38, y: -0.12, z: 1.02 },
-];
-
-const INITIAL_LOGS: LogEntry[] = [
-  { time: '15:42:01.12', message: 'WS handshake established (192.168.1.42:80)', level: 'info' },
-  { time: '15:42:01.40', message: 'MPU6050 offset calibration complete', level: 'info' },
-  { time: '15:42:04.88', message: 'CMD: FORWARD | PWM: 132 | PITCH: +21.4°', level: 'info' },
-  { time: '15:42:07.15', message: 'HC-SR04 WARN: 19 cm < 20 cm threshold', level: 'warn' },
-  { time: '15:42:07.16', message: 'SAFETY OVERRIDE: Forward PWM halted', level: 'warn' },
-  { time: '15:42:09.02', message: 'Watchdog heartbeat OK (delta: 48ms)', level: 'ok' },
-];
+const EMPTY_LOGS: never[] = [];
 
 export function App() {
   const [connected, setConnected] = useState(true);
   const [mode, setMode] = useState<ControlMode>('HAND');
-  const [logs, setLogs] = useState<LogEntry[]>(INITIAL_LOGS);
 
-  const action: RobotAction = mode === 'ESTOP' ? 'STOP' : 'STOP';
-  const motorSpeed = connected && mode !== 'ESTOP' ? 0 : 0;
-  const pitch = 12.4;
-  const roll = -3.8;
-  const distanceCm = 42;
+  const telemetry = useMockTelemetry(connected, mode);
 
-  const handleToggleConnection = () => {
-    setConnected((prev) => !prev);
-  };
+  const handleToggleConnection = useCallback(() => {
+    setConnected((prev) => {
+      const next = !prev;
+      telemetry.addLog(
+        next ? 'ok' : 'warn',
+        next ? 'Connected to simulator stream' : 'Connection paused by user'
+      );
+      return next;
+    });
+  }, [telemetry.addLog]);
 
-  const handleModeChange = (newMode: ControlMode) => {
-    setMode(newMode);
-    const now = new Date();
-    const time = now.toTimeString().slice(0, 8) + '.00';
-    const message =
-      newMode === 'ESTOP'
-        ? 'EMERGENCY STOP triggered from dashboard'
-        : `Control mode switched to ${newMode}`;
-    setLogs((prev) => [
-      ...prev,
-      { time, message, level: newMode === 'ESTOP' ? 'warn' : 'info' },
-    ]);
-  };
+  const handleModeChange = useCallback(
+    (newMode: ControlMode) => {
+      setMode(newMode);
+      telemetry.addLog(
+        newMode === 'ESTOP' ? 'warn' : 'info',
+        newMode === 'ESTOP'
+          ? 'EMERGENCY STOP triggered from dashboard'
+          : `Control mode switched to ${newMode}`
+      );
+    },
+    [telemetry.addLog]
+  );
 
   return (
     <div className="app-shell">
       <ConnectionBar
         connected={connected}
         onToggleConnection={handleToggleConnection}
-        wifiSignal={-54}
-        latencyMs={18}
-        robotVoltage={11.8}
-        robotBattery={82}
-        gloveBattery={88}
+        wifiSignal={telemetry.wifiSignal}
+        latencyMs={telemetry.latencyMs}
+        robotVoltage={telemetry.robotVoltage}
+        robotBattery={telemetry.robotBattery}
+        gloveBattery={telemetry.gloveBattery}
       />
 
       <main className="main-content">
@@ -74,66 +61,62 @@ export function App() {
             <div className="eyebrow mono">RUN-ASSIST / OPERATIONS</div>
             <h1>Robot Monitor &amp; Control</h1>
           </div>
-          <div className="session-info mono">
-            LOCAL SESSION &nbsp;|&nbsp; 15:42:09.02
-          </div>
+          <SessionClock />
         </div>
 
         <div className="bento-grid">
-          {/* Left Column */}
-          <div className="bento-left">
-            <HandMovementGraph
-              connected={connected}
-              data={MOCK_GRAPH_DATA}
-              pitch={pitch}
-              roll={roll}
-              xAccel={0.38}
-              yAccel={-0.12}
-              zAccel={1.02}
-            />
+          {/* TOP ROW — Left: Hand Movement Graph */}
+          <HandMovementGraph
+            connected={connected}
+            data={telemetry.graphData}
+            pitch={telemetry.pitch}
+            roll={telemetry.roll}
+            xAccel={telemetry.xAccel}
+            yAccel={telemetry.yAccel}
+            zAccel={telemetry.zAccel}
+          />
 
-            <div className="bento-left-bottom">
-              <CurrentAction
-                connected={connected}
-                mode={mode}
-                action={action}
-                motorSpeed={motorSpeed}
-                safetyButtonPressed={mode !== 'ESTOP'}
-              />
-
-              <HandTilt
-                connected={connected}
-                pitch={pitch}
-                roll={roll}
-              />
-            </div>
-          </div>
-
-          {/* Right Column */}
-          <div className="bento-right">
+          {/* TOP ROW — Right: Control Mode + Obstacle Distance stacked */}
+          <div className="bento-top-right">
             <ControlModePanel
               connected={connected}
               mode={mode}
               onModeChange={handleModeChange}
             />
-
             <ObstacleDistance
               connected={connected}
-              distanceCm={distanceCm}
+              distanceCm={telemetry.distanceCm}
               stopThresholdCm={20}
             />
+          </div>
 
-            <ActivityLog
+          {/* BOTTOM ROW — Left: Current Action + Hand Tilt side-by-side */}
+          <div className="bento-bottom-left">
+            <CurrentAction
               connected={connected}
-              entries={connected ? logs : []}
+              mode={mode}
+              action={telemetry.action}
+              motorSpeed={telemetry.motorSpeed}
+              safetyButtonPressed={telemetry.safetyPressed}
+            />
+            <HandTilt
+              connected={connected}
+              pitch={telemetry.pitch}
+              roll={telemetry.roll}
             />
           </div>
+
+          {/* BOTTOM ROW — Right: Activity Log (locked to same row!) */}
+          <ActivityLog
+            connected={connected}
+            entries={connected ? telemetry.logs : EMPTY_LOGS}
+          />
         </div>
       </main>
 
       <footer className="footer-bar mono">
         <span>NODE 01 &nbsp;/&nbsp; MPU6050 · HC-SR04 · MOTOR PWM</span>
-        <span>LOCAL NETWORK &nbsp;/&nbsp; 192.168.1.42:80</span>
+        <span>LOCAL NETWORK &nbsp;/&nbsp; SIMULATOR MODE</span>
       </footer>
     </div>
   );
