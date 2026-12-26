@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import {
   ResponsiveContainer,
   LineChart,
@@ -20,7 +21,14 @@ interface HandMovementGraphProps {
   zAccel: number;
 }
 
-export function HandMovementGraph({
+interface EndDotProps {
+  cx?: number;
+  cy?: number;
+  index?: number;
+  stroke?: string;
+}
+
+export const HandMovementGraph = memo(function HandMovementGraph({
   connected,
   data,
   pitch,
@@ -31,6 +39,16 @@ export function HandMovementGraph({
 }: HandMovementGraphProps) {
   const formatG = (val: number) => `${val >= 0 ? '+' : ''}${val.toFixed(2)} g`;
   const formatDeg = (val: number) => `${val >= 0 ? '+' : ''}${val.toFixed(1)}°`;
+
+  const chartData = connected ? data : data.map((d) => ({ t: d.t }));
+  const lastIndex = chartData.length - 1;
+
+  const renderEndDot = ({ cx, cy, index, stroke }: EndDotProps) => {
+    if (!connected || index !== lastIndex || cx === undefined || cy === undefined) {
+      return <g key={index} />;
+    }
+    return <circle key={index} cx={cx} cy={cy} r={2.8} fill={stroke} />;
+  };
 
   return (
     <section className="card area-graph">
@@ -46,16 +64,16 @@ export function HandMovementGraph({
       </div>
 
       <div className="graph-wrapper">
-        <ResponsiveContainer width="100%" height="100%">
+        <ResponsiveContainer width="100%" height="100%" minWidth={0}>
           <LineChart
-            data={connected ? data : data.map((d) => ({ t: d.t }))}
-            margin={{ top: 8, right: 12, left: -12, bottom: 0 }}
+            data={chartData}
+            margin={{ top: 18, right: 12, left: -12, bottom: 0 }}
           >
             <CartesianGrid stroke="#222222" vertical={true} horizontal={true} />
             <XAxis
               dataKey="t"
               stroke="#52525b"
-              tick={{ fontSize: 10, fill: '#71717a', fontFamily: 'monospace' }}
+              tick={{ fontSize: 12, fill: '#71717a', fontFamily: 'monospace' }}
               axisLine={{ stroke: '#262626' }}
               tickLine={false}
             />
@@ -64,9 +82,18 @@ export function HandMovementGraph({
               ticks={[-1, -0.5, 0, 0.5, 1, 1.5]}
               tickFormatter={(v) => (v > 0 ? `+${v.toFixed(1)}` : v.toFixed(1))}
               stroke="#52525b"
-              tick={{ fontSize: 10, fill: '#71717a', fontFamily: 'monospace' }}
+              tick={{ fontSize: 12, fill: '#71717a', fontFamily: 'monospace' }}
               axisLine={false}
               tickLine={false}
+              label={{
+                value: 'g',
+                position: 'top',
+                offset: 11,
+                dx: -10,
+                fill: '#71717a',
+                fontSize: 12,
+                fontFamily: 'monospace',
+              }}
             />
             <ReferenceLine y={0} stroke="#52525b" strokeDasharray="3 3" />
             <Line
@@ -74,7 +101,7 @@ export function HandMovementGraph({
               dataKey="x"
               stroke="#ea580c"
               strokeWidth={1.6}
-              dot={false}
+              dot={renderEndDot}
               isAnimationActive={false}
             />
             <Line
@@ -82,7 +109,7 @@ export function HandMovementGraph({
               dataKey="y"
               stroke="#71717a"
               strokeWidth={1.4}
-              dot={false}
+              dot={renderEndDot}
               isAnimationActive={false}
             />
             <Line
@@ -90,7 +117,7 @@ export function HandMovementGraph({
               dataKey="z"
               stroke="#f4f4f5"
               strokeWidth={1.5}
-              dot={false}
+              dot={renderEndDot}
               isAnimationActive={false}
             />
           </LineChart>
@@ -139,4 +166,4 @@ export function HandMovementGraph({
       </div>
     </section>
   );
-}
+});

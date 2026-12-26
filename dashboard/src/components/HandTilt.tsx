@@ -1,66 +1,142 @@
+import { memo } from 'react';
+
 interface HandTiltProps {
   connected: boolean;
   pitch: number;
   roll: number;
 }
 
-export function HandTilt({ connected, pitch, roll }: HandTiltProps) {
+export const HandTilt = memo(function HandTilt({ connected, pitch, roll }: HandTiltProps) {
   const formatDeg = (val: number) => `${val >= 0 ? '+' : ''}${val.toFixed(1)}°`;
+
+  // Clamp visual pitch so extreme tilts never pull the horizon out of the circle
+  const clampedPitch = Math.max(-45, Math.min(45, pitch));
+  const pitchOffsetPx = -clampedPitch * 1.1; // matches glove physical pitch direction
 
   return (
     <section className="card area-tilt">
-      <div className="card-header">
+      <div className="card-header tilt-card-header">
         <span className="card-title">Hand Tilt</span>
         <span className="card-subtitle mono">FUSED IMU</span>
       </div>
 
       <div className="tilt-body">
-        <svg className="horizon-svg" viewBox="0 0 160 160">
+        <svg className="horizon-svg" viewBox="0 0 180 180">
           <defs>
             <clipPath id="horizon-clip">
-              <circle cx="80" cy="80" r="62" />
+              <circle cx="90" cy="90" r="64" />
             </clipPath>
           </defs>
 
-          <circle cx="80" cy="80" r="62" fill="#111111" stroke="#2d2d2d" strokeWidth="1.2" />
-          <text x="36" y="20" fill="#71717a" fontSize="9" className="mono">-30</text>
-          <text x="108" y="20" fill="#71717a" fontSize="9" className="mono">+30</text>
+          {/* Subtle outer dotted ring */}
+          <circle
+            cx="90"
+            cy="90"
+            r="72"
+            fill="none"
+            stroke="#3f3f46"
+            strokeWidth="1"
+            strokeDasharray="1 5"
+          />
 
-          {/* Outer ring tick marks */}
-          <line x1="80" y1="14" x2="80" y2="21" stroke={connected ? '#ea580c' : '#3f3f46'} strokeWidth="1.5" />
-          <line x1="48" y1="24" x2="52" y2="30" stroke="#3f3f46" strokeWidth="1.2" />
-          <line x1="112" y1="24" x2="108" y2="30" stroke="#3f3f46" strokeWidth="1.2" />
-          <line x1="18" y1="80" x2="25" y2="80" stroke="#3f3f46" strokeWidth="1.2" />
-          <line x1="135" y1="80" x2="142" y2="80" stroke="#3f3f46" strokeWidth="1.2" />
-          <line x1="80" y1="138" x2="80" y2="146" stroke="#3f3f46" strokeWidth="1.2" />
+          {/* Main dark circle background (sky) */}
+          <circle
+            cx="90"
+            cy="90"
+            r="64"
+            fill="#121212"
+            stroke="#52525b"
+            strokeWidth="1.2"
+          />
+
+          {/* Outer scale labels */}
+          <text x="41" y="21" fill="#71717a" fontSize="9.5" className="mono">
+            -30
+          </text>
+          <text x="120" y="21" fill="#71717a" fontSize="9.5" className="mono">
+            +30
+          </text>
+
+          {/* Fixed outer ring tick marks (-30°, 0°, +30°, sides, bottom) */}
+          <line x1="90" y1="12" x2="90" y2="19" stroke="#a1a1aa" strokeWidth="1.3" />
+          <line x1="54" y1="25" x2="57" y2="30" stroke="#71717a" strokeWidth="1.2" />
+          <line x1="126" y1="25" x2="123" y2="30" stroke="#71717a" strokeWidth="1.2" />
+          <line x1="26" y1="90" x2="32" y2="90" stroke="#71717a" strokeWidth="1.3" />
+          <line x1="148" y1="90" x2="154" y2="90" stroke="#71717a" strokeWidth="1.3" />
+          <line x1="90" y1="158" x2="90" y2="165" stroke="#71717a" strokeWidth="1.3" />
 
           {connected ? (
             <>
-              {/* Rotating horizon & pitch ladder */}
+              {/* Rotating sky/ground split, horizon line & pitch ladder */}
               <g clipPath="url(#horizon-clip)">
-                <g transform={`rotate(${roll} 80 80) translate(0 ${pitch * 0.7})`}>
-                  <line x1="10" y1="80" x2="150" y2="80" stroke="#d4d4d8" strokeWidth="1.2" />
-                  <line x1="60" y1="62" x2="100" y2="62" stroke="#52525b" strokeWidth="1" />
-                  <line x1="68" y1="50" x2="92" y2="50" stroke="#3f3f46" strokeWidth="1" />
-                  <line x1="60" y1="98" x2="100" y2="98" stroke="#52525b" strokeWidth="1" />
-                  <line x1="68" y1="110" x2="92" y2="110" stroke="#3f3f46" strokeWidth="1" />
+                <g
+                  style={{
+                    transformOrigin: '90px 90px',
+                    transform: `rotate(${roll}deg) translateY(${pitchOffsetPx}px)`,
+                    transition: 'transform 180ms linear',
+                    willChange: 'transform',
+                  }}
+                >
+                  {/* Shaded ground half (oversized so it never leaves a gap) */}
+                  <rect x="-60" y="90" width="300" height="220" fill="#1e1e20" />
+                  {/* Horizon line */}
+                  <line x1="-60" y1="90" x2="240" y2="90" stroke="#a1a1aa" strokeWidth="1.4" />
+
+                  {/* Upper pitch ladder (+10°, +20°, +30°) */}
+                  <line x1="78" y1="79" x2="102" y2="79" stroke="#6b7280" strokeWidth="1.1" />
+                  <line x1="69" y1="68" x2="111" y2="68" stroke="#6b7280" strokeWidth="1.1" />
+                  <line x1="78" y1="57" x2="102" y2="57" stroke="#6b7280" strokeWidth="1.1" />
+
+                  {/* Lower pitch ladder (-10°, -20°, -30°) */}
+                  <line x1="78" y1="101" x2="102" y2="101" stroke="#6b7280" strokeWidth="1.1" />
+                  <line x1="69" y1="112" x2="111" y2="112" stroke="#6b7280" strokeWidth="1.1" />
+                  <line x1="78" y1="123" x2="102" y2="123" stroke="#6b7280" strokeWidth="1.1" />
+                  <line x1="69" y1="134" x2="111" y2="134" stroke="#6b7280" strokeWidth="1.1" />
                 </g>
               </g>
 
-              {/* Top orange pointer triangle */}
-              <polygon points="80,26 76,19 84,19" fill="#ea580c" />
+              {/* Rotating orange sky pointer triangle (matches glove physical roll) */}
+              <g
+                style={{
+                  transformOrigin: '90px 90px',
+                  transform: `rotate(${roll}deg)`,
+                  transition: 'transform 180ms linear',
+                  willChange: 'transform',
+                }}
+              >
+                <polygon points="90,31 85,24 95,24" fill="#ea580c" />
+              </g>
 
-              {/* Fixed center wings reticle */}
-              <polyline points="44,80 65,80 71,86 76,80" fill="none" stroke="#f4f4f5" strokeWidth="1.6" />
-              <polyline points="116,80 95,80 89,86 84,80" fill="none" stroke="#f4f4f5" strokeWidth="1.6" />
-              <circle cx="80" cy="80" r="2.2" fill="#f4f4f5" />
+              {/* Fixed center wings reticle (represents your hand) */}
+              <polyline
+                points="44,90 70,90 75,96 81,96"
+                fill="none"
+                stroke="#f4f4f5"
+                strokeWidth="1.8"
+                strokeLinejoin="miter"
+              />
+              <polyline
+                points="136,90 110,90 105,96 99,96"
+                fill="none"
+                stroke="#f4f4f5"
+                strokeWidth="1.8"
+                strokeLinejoin="miter"
+              />
+              <circle cx="90" cy="90" r="2.2" fill="#f4f4f5" />
             </>
           ) : (
             <>
-              <line x1="28" y1="80" x2="132" y2="80" stroke="#3f3f46" strokeDasharray="3 4" />
-              <line x1="80" y1="28" x2="80" y2="132" stroke="#3f3f46" strokeDasharray="3 4" />
-              <rect x="52" y="70" width="56" height="20" fill="#111111" />
-              <text x="80" y="84" textAnchor="middle" fill="#71717a" fontSize="10" className="mono">
+              <line x1="34" y1="90" x2="146" y2="90" stroke="#3f3f46" strokeDasharray="3 4" />
+              <line x1="90" y1="34" x2="90" y2="146" stroke="#3f3f46" strokeDasharray="3 4" />
+              <rect x="62" y="80" width="56" height="20" fill="#121212" />
+              <text
+                x="90"
+                y="94"
+                textAnchor="middle"
+                fill="#71717a"
+                fontSize="10"
+                className="mono"
+              >
                 NO IMU
               </text>
             </>
@@ -80,4 +156,4 @@ export function HandTilt({ connected, pitch, roll }: HandTiltProps) {
       </div>
     </section>
   );
-}
+});
